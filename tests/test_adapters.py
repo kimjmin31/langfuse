@@ -1,12 +1,17 @@
 """연봉 밴드 MCP 서버, 프롬프트 레지스트리, 응용 서비스 입력 검증 테스트"""
 import asyncio
+import json
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 import pytest
 from fastmcp import Client
 
 from compensation_mcp.salary_band import evaluate_salary
 from compensation_mcp.server import mcp
 from screening.application.service import CandidateScreeningService
-from screening.infrastructure.adapters.mcp_clients import _tool_payload
+from screening.infrastructure.adapters import mcp_clients
+from screening.infrastructure.adapters.mcp_clients import NotionMcpPublisher, _notion_blocks, _tool_payload
+from shared.core.exceptions import ExternalServiceException
 from screening.infrastructure.prompts.registry import LangfusePromptRegistry, LocalPromptRegistry
 from shared.core.exceptions import BadRequestException
 
@@ -83,3 +88,39 @@ def test_service_rejects_bad_resume_path(path):
     service = CandidateScreeningService(workflow_engine=None)
     with pytest.raises(BadRequestException):
         asyncio.run(service.screen("t1", path))
+
+DOSSIER_STATE = {
+    "applicant_name": "한도윤", "final_decision": "합격", "is_consensus": True, "reconciliation_attempts": 1,
+    "resume_facts": {"applicant_name": "한도윤", "years_of_exp": 9, "skills": ["Kotlin"]},
+    "compensation_check": {"message": "부합"}, "interview_questions": ["Q1", "Q2", "Q3"],
+}
+
+def test_notion_code_block_is_not_json():
+    # Notion MCP 서버는 JSON처럼 보이는 문자열을 객체로 바꿔 보내 400 오류가 나므로, key: value 줄이어야 합니다.
+    code = next(b for b in _notion_blocks(DOSSIER_STATE) if b["type"] == "code")
+    text = code["code"]["rich_text"][0]["text"]["content"]
+    assert 'years_of_exp: 9' in text and 'skills: ["Kotlin"]' in text
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(text)
+
+def _fake_notion(monkeypatch, body: dict):
+    session = SimpleNamespace()
+    async def call_tool(name, arguments):
+        return SimpleNamespace(is_error=False, structured_content=None, content=[SimpleNamespace(text=json.dumps(body))])
+    session.call_tool = call_tool
+
+    @asynccontextmanager
+    async def connect_stdio(command, env=None):
+        yield session
+    monkeypatch.setattr(mcp_clients.RemoteMCPSessionFactory, "connect_stdio", connect_stdio)
+    return NotionMcpPublisher("npx notion", "token", "page-id")
+
+def test_notion_publisher_returns_page_url(monkeypatch):
+    pub = _fake_notion(monkeypatch, {"object": "page", "url": "https://app.notion.com/p/abc"})
+    assert asyncio.run(pub.publish(DOSSIER_STATE)) == "https://app.notion.com/p/abc"
+
+def test_notion_publisher_raises_on_error_body(monkeypatch):
+    # 서버는 Notion API 오류를 is_error 없이 본문으로 돌려줍니다.
+    pub = _fake_notion(monkeypatch, {"status": 404, "object": "error", "code": "object_not_found"})
+    with pytest.raises(ExternalServiceException):
+        asyncio.run(pub.publish(DOSSIER_STATE))

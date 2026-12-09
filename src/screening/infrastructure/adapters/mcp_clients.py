@@ -85,8 +85,10 @@ def _notion_blocks(state: dict[str, Any]) -> list[dict]:
     for heading, lines in dossier_sections(state):
         blocks.append({"object": "block", "type": "heading_2", "heading_2": {"rich_text": rich(heading)}})
         if lines and lines[0].startswith("```"):
-            code = "\n".join(lines[1:-1])
-            blocks.append({"object": "block", "type": "code", "code": {"rich_text": rich(code), "language": "json"}})
+            # Notion MCP 서버는 JSON처럼 보이는 문자열을 객체로 바꿔 보내므로(400 오류), key: value 줄로 씁니다.
+            data = json.loads("\n".join(lines[1:-1]))
+            code = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in data.items())
+            blocks.append({"object": "block", "type": "code", "code": {"rich_text": rich(code), "language": "yaml"}})
             continue
         for line in lines:
             blocks.append({"object": "block", "type": "paragraph", "paragraph": {"rich_text": rich(line.replace("**", ""))}})
@@ -110,6 +112,9 @@ class NotionMcpPublisher(DossierPublisher):
             async with RemoteMCPSessionFactory.connect_stdio(self._command, {"NOTION_TOKEN": self._token}) as session:
                 result = await session.call_tool("API-post-page", arguments=arguments)
                 page = _tool_payload(result)
+            # Notion API 오류는 is_error 없이 {"object": "error", ...} 본문으로 돌아옵니다.
+            if not isinstance(page, dict) or page.get("object") == "error" or not page.get("url"):
+                raise RuntimeError(f"Notion 페이지 생성 실패: {str(page)[:500]}")
         except Exception as exc:
             raise _mcp_error("Notion MCP", exc) from exc
-        return page.get("url", "") if isinstance(page, dict) else str(page)
+        return page["url"]
