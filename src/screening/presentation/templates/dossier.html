@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ d.thread_id }} 심사 카드{% endblock %}
+{% block content %}
+{% set s = d.final_state %}
+<p><a href="/">← 처음으로</a></p>
+<h1>{{ s.applicant_name or d.thread_id }} <span class="muted">· {{ s.target_role }} · {{ s.years_of_exp }}년차</span></h1>
+<p class="muted">
+  최종 판정 <span class="badge {{ 'ok' if s.final_decision == '합격' else 'warn' }}">{{ s.final_decision or '진행 중' }}</span>
+  · 합의 {{ '도달' if s.is_consensus else '미도달' }} · 재심의 {{ s.reconciliation_attempts }}회
+  {% if s.notion_url %}· <a href="{{ s.notion_url }}">발행된 심사 카드</a>{% endif %}
+</p>
+
+<h2>판정 근거</h2>
+<div class="card"><pre>{{ s.decision_rationale }}</pre></div>
+
+<h2>평가 충돌 지점</h2>
+<div class="card">
+  {% for c in s.conflict_reasons %}<p>· {{ c }}</p>{% else %}<p class="muted">충돌 없음</p>{% endfor %}
+</div>
+
+<h2>1차 면접 맞춤형 질문</h2>
+<div class="card">
+  {% for q in s.interview_questions %}<p><strong>Q{{ loop.index }}</strong> · {{ q }}</p>{% endfor %}
+</div>
+
+<h2>양측 최종 의견</h2>
+<div class="card table-wrap">
+  <table>
+    <tr><th>심사위원</th><th>점수</th><th>추천</th><th>근거</th></tr>
+    {% for label, r in [('실무 리드', s.tech_review), ('HR 담당관', s.hr_review)] %}
+    <tr><td>{{ label }}</td><td>{{ r.get('score', '') }}</td><td>{{ r.get('recommendation', '') }}</td>
+        <td>{% for p in r.get('key_points', []) %}<div>· {{ p }}</div>{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<h2>처우 판별 (Streamable HTTP MCP)</h2>
+<div class="card">
+  <span class="badge {{ 'warn' if s.compensation_check.get('status') == '초과' else 'ok' }}">{{ s.compensation_check.get('status', '-') }}</span>
+  {{ s.compensation_check.get('message', '') }}
+</div>
+
+<h2>심사위원 토론 기록</h2>
+<div class="card">
+  {% for m in s.debate_log %}<p><strong>{{ m.speaker }}</strong> <span class="badge">{{ m.recommendation }} {{ m.score }}점</span><br>{{ m.message }}</p>{% else %}<p class="muted">없음</p>{% endfor %}
+</div>
+
+<h2>노드 실행 기록</h2>
+<div class="card">
+  {% for h in s.history %}<div class="muted">{{ loop.index }}. {{ h }}</div>{% endfor %}
+</div>
+
+<h2>체크포인트 이력 (PostgreSQL, 최신순)</h2>
+<div class="card table-wrap">
+  <table>
+    <tr><th>step</th><th>source</th><th>다음 노드</th><th>토론 턴</th><th>재심의</th><th>판정</th><th>시각</th></tr>
+    {% for snap in d.snapshots %}
+    <tr>
+      <td>{{ snap.step }}</td>
+      <td>{{ snap.source }}</td>
+      <td>{{ snap.next_nodes | join(', ') or 'END' }}</td>
+      <td>{{ snap.values.get('debate_turn', '') }}</td>
+      <td>{{ snap.values.get('reconciliation_attempts', '') }}</td>
+      <td>{{ snap.values.get('final_decision', '') }}</td>
+      <td class="muted">{{ snap.created_at[:19] }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

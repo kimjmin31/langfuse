@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>채용 서류 심사 자동화</h1>
+<p class="muted">이력서 경로를 넣으면 서류 검증 서브팀 → 실무·HR 토론 → 합의 → 심사 카드 발행까지 한 번에 실행합니다.</p>
+
+{% if error %}<div class="card error">{{ error }}</div>{% endif %}
+
+<form class="card" method="post" action="/web/screen">
+  <label for="thread_id">thread_id (지원자별 심사 세션)</label>
+  <input type="text" id="thread_id" name="thread_id" required minlength="2"
+         value="{{ form.thread_id or '' }}" placeholder="candidate_01">
+
+  <label for="resume_path">이력서 경로 (.pdf, .md, .txt 또는 Drive 파일 ID)</label>
+  <input type="text" id="resume_path" name="resume_path" required
+         value="{{ form.resume_path or '' }}" placeholder="samples/resumes/backend_senior.md">
+
+  <label for="target_role">지원 직무 (비우면 이력서에서 추출)</label>
+  <input type="text" id="target_role" name="target_role"
+         value="{{ form.target_role or '' }}" placeholder="백엔드 개발자">
+
+  <button type="submit">심사 실행</button>
+</form>
+
+<h2>심사 카드 조회</h2>
+<form class="card" onsubmit="location.href='/web/' + encodeURIComponent(this.tid.value) + '/dossier'; return false;">
+  <label for="tid">thread_id</label>
+  <input type="text" id="tid" name="tid" required>
+  <button type="submit">심사 카드 보기</button>
+</form>
+{% endblock %}
