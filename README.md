@@ -99,7 +99,7 @@ LLM 판단이라 실행할 때마다 결과가 조금씩 다를 수 있습니다
 | --- | --- | --- |
 | 프롬프트 레지스트리 | `catalog.py`의 원본 | `LANGFUSE_PUBLIC_KEY/SECRET_KEY`를 넣고 `uv run python scripts/seed_langfuse_prompts.py`로 등록(내용이 바뀐 프롬프트만 새 버전). 런타임에 `production` 라벨 버전을 받아 쓰고, 없으면 로컬 원본으로 대체 |
 | 트레이싱 | 끔 | Langfuse 키가 있으면 `CallbackHandler`로 전 과정을 한 트레이스로 남기고 `thread_id`를 세션 ID로 묶음, `langfuse_tags`(hr_screening 등) 부착 |
-| 이력서 수집 | `RESUME_SOURCE=local` (.pdf/.md/.txt) | `RESUME_SOURCE=gdrive`, `resume_path`에 Drive 파일 ID. 먼저 `npx -y @modelcontextprotocol/server-gdrive auth`로 인증 |
+| 이력서 수집 | `RESUME_SOURCE=local` (.pdf/.md/.txt) | `RESUME_SOURCE=gdrive`, `resume_path`에 Drive 파일 ID. Google Cloud에서 Drive API를 켜고 OAuth 동의 화면(외부, 본인을 테스트 사용자로 추가)과 **데스크톱 앱** OAuth 클라이언트를 만든 뒤, 키 JSON 경로를 `GDRIVE_OAUTH_PATH`, 로그인 정보 저장 경로를 `GDRIVE_CREDENTIALS_PATH`로 지정하고 `npx -y @modelcontextprotocol/server-gdrive auth`로 로그인 (Windows는 기본 경로 계산이 틀려 두 변수가 필수). 이 패키지(2025.1.14)는 npm에서 지원 중단 표시가 있고 토큰을 갱신하지 않아 **로그인 후 약 1시간이 지나면 다시 `auth`** 해야 함 |
 | 심사 카드 발행 | `PUBLISHER=local` (`published/*.md`) | `PUBLISHER=notion`, `NOTION_TOKEN`, `NOTION_PARENT_PAGE_ID`. 통합은 인증 방법 **API 토큰**(내부 통합)으로 만들고, 상위 페이지의 `···` → 연결에서 그 통합을 추가해야 함(안 하면 404 `object_not_found`). `@notionhq/notion-mcp-server` 2.6.1에서 확인 |
 
 프롬프트 이름 규칙은 `hr-screener.{persona}.{role}`입니다. 직무 전용(`tech_lead.backend`, `tech_lead.frontend`)이 없으면 `default`를 씁니다.

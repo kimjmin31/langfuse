@@ -84,7 +84,9 @@ def test_langfuse_registry_falls_back_to_local_on_error():
     assert prompt.version == "local"
 
 @pytest.mark.parametrize("path", ["resume.docx", "missing.md"])
-def test_service_rejects_bad_resume_path(path):
+def test_service_rejects_bad_resume_path(path, monkeypatch):
+    # 로컬 경로 검증은 RESUME_SOURCE=local일 때만 하므로, .env 설정과 무관하게 local로 고정합니다.
+    monkeypatch.setattr("screening.application.service.settings.RESUME_SOURCE", "local")
     service = CandidateScreeningService(workflow_engine=None)
     with pytest.raises(BadRequestException):
         asyncio.run(service.screen("t1", path))
